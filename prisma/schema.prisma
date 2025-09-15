@@ -1,0 +1,324 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  password     String?
+  role         Role          @default(USER)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  accounts     Account[]
+  jumpLogs     JumpLog[]
+  payments     Payment[]
+  schedules    Schedule[]
+  subscription Subscription?
+
+  @@map("users")
+}
+
+model Subscription {
+  id          String           @id @default(cuid())
+  userId      String           @unique
+  active      Boolean          @default(false)
+  plan        SubscriptionPlan @default(BASIC)
+  price       Int
+  expiresAt   DateTime?
+  paymentDate DateTime?
+  status      PaymentStatus    @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+model Site {
+  id              String       @id @default(cuid())
+  name            String
+  url             String
+  loginUrl        String?
+  jumpUrl         String?
+  isActive        Boolean      @default(true)
+  category        String?
+  requiresLogin   Boolean      @default(true)
+  botProtection   Boolean      @default(false)
+  maxDailyVisits  Int          @default(100)
+  cooldownMinutes Int          @default(10)
+  priority        Int          @default(1)
+  supportsMultiAccount Boolean     @default(false)
+  multiAccountUrl      String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  accounts        Account[]
+  botPatterns     BotPattern[]
+  jumpLogs        JumpLog[]
+  siteConfigs     SiteConfig[]
+  siteLimits      SiteLimit[]
+
+  @@map("sites")
+}
+
+model Account {
+  id           String      @id @default(cuid())
+  userId       String
+  siteId       String
+  username     String
+  password     String
+  accountName  String?
+  isActive     Boolean     @default(true)
+  lastLogin    DateTime?
+  loginStatus  String      @default("UNKNOWN")
+  lastTestAt   DateTime?
+  isVerified   Boolean     @default(false)
+  accountOrder Int         @default(1)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  site         Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jumpLogs     JumpLog[]
+  loginTests   LoginTest[]
+  schedules    Schedule[]
+
+  @@unique([userId, siteId, accountName])
+  @@map("accounts")
+}
+
+model Schedule {
+  id        String    @id @default(cuid())
+  userId    String
+  accountId String
+  name      String
+  isActive  Boolean   @default(true)
+  frequency Frequency @default(DAILY)
+  times     String[]
+  days      Int[]
+  startDate DateTime?
+  endDate   DateTime?
+  lastRun   DateTime?
+  nextRun   DateTime?
+  runCount  Int       @default(0)
+  maxRuns   Int?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("schedules")
+}
+
+model JumpLog {
+  id            String     @id @default(cuid())
+  userId        String
+  siteId        String
+  accountId     String
+  status        JumpStatus @default(PENDING)
+  startTime     DateTime   @default(now())
+  endTime       DateTime?
+  error         String?
+  metadata      Json?
+  ipAddress     String?
+  userAgent     String?
+  agentId       String?
+  executionTime Int?
+  success       Boolean?
+  message       String?
+  createdAt     DateTime   @default(now())
+  account       Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  site          Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("jump_logs")
+}
+
+model Payment {
+  id           String           @id @default(cuid())
+  userId       String
+  amount       Int
+  plan         SubscriptionPlan
+  status       PaymentStatus    @default(PENDING)
+  paymentDate  DateTime?
+  approvedBy   String?
+  approvedAt   DateTime?
+  rejectedAt   DateTime?
+  rejectReason String?
+  metadata     Json?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model SystemConfig {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+  type  String @default("string")
+
+  @@map("system_configs")
+}
+
+model LoginTest {
+  id              String     @id @default(cuid())
+  accountId       String
+  agentId         String?
+  testType        TestType   @default(MANUAL)
+  status          TestStatus @default(PENDING)
+  startTime       DateTime   @default(now())
+  endTime         DateTime?
+  responseTime    Int?
+  errorMessage    String?
+  errorCode       String?
+  botDetected     Boolean    @default(false)
+  captchaDetected Boolean    @default(false)
+  ipAddress       String?
+  userAgent       String?
+  metadata        Json?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  account         Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("login_tests")
+}
+
+model SiteConfig {
+  id         String   @id @default(cuid())
+  siteId     String
+  configType String
+  configData Json
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  site       Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, configType])
+  @@map("site_configs")
+}
+
+model BotPattern {
+  id                String    @id @default(cuid())
+  siteId            String?
+  patternType       String
+  detectionSelector String?
+  bypassMethod      Json?
+  successRate       Float     @default(0.00)
+  lastUsed          DateTime?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  site              Site?     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@map("bot_patterns")
+}
+
+model IpPool {
+  id           String    @id @default(cuid())
+  agentId      String
+  ipAddress    String
+  ipType       String    @default("DYNAMIC")
+  carrier      String?
+  location     String?
+  lastUsed     DateTime?
+  usageCount   Int       @default(0)
+  isBlocked    Boolean   @default(false)
+  blockedSites String[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([agentId, ipAddress])
+  @@map("ip_pools")
+}
+
+model SiteLimit {
+  id           String    @id @default(cuid())
+  siteId       String
+  limitType    String
+  limitValue   Int
+  currentValue Int       @default(0)
+  resetTime    DateTime?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  site         Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, limitType])
+  @@map("site_limits")
+}
+
+model Agent {
+  id           String   @id
+  ip           String
+  status       String   @default("OFFLINE")
+  lastSeen     DateTime @default(now())
+  systemInfo   Json?
+  capabilities Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("agents")
+}
+
+model AccountCooldown {
+  id            String   @id @default(cuid())
+  accountId     String   @unique
+  lastJump      DateTime
+  nextAvailable DateTime
+  jumpCount     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("account_cooldowns")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum SubscriptionPlan {
+  BASIC
+  PREMIUM
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum Frequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum JumpStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum TestType {
+  MANUAL
+  AUTO
+  SCHEDULED
+}
+
+enum TestStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  ERROR
+}

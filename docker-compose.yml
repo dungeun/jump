@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: jump-platform-db
+    environment:
+      POSTGRES_DB: jump_platform
+      POSTGRES_USER: jump_user
+      POSTGRES_PASSWORD: jump_secure_password_2024
+      POSTGRES_HOST_AUTH_METHOD: md5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - jump-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jump_user -d jump_platform"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Next.js Application
+  jump-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jump-platform-app
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://jump_user:jump_secure_password_2024@postgres:5432/jump_platform
+      - NEXTAUTH_SECRET=your-nextauth-secret-key-here
+      - NEXTAUTH_URL=https://yourdomain.com
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - jump-network
+    restart: unless-stopped
+    volumes:
+      - ./uploads:/app/uploads
+
+networks:
+  jump-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local

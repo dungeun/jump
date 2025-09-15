@@ -1,0 +1,49 @@
+# Caddy 설정 파일 - jump-platform 도메인 설정
+# 실제 도메인명으로 변경 필요 (예: jump.yourdomain.com)
+
+jump.yourdomain.com {
+    # 자동 HTTPS 및 SSL 인증서
+    tls {
+        # Let's Encrypt 자동 인증서 발급
+        # 또는 수동 인증서 경로 지정
+        # cert /path/to/cert.pem
+        # key /path/to/key.pem
+    }
+
+    # 리버스 프록시 설정
+    reverse_proxy jump-platform-app:3000 {
+        # 헬스체크
+        health_uri /api/health
+        health_interval 30s
+        health_timeout 10s
+
+        # 헤더 설정
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+    }
+
+    # 로그 설정
+    log {
+        output file /var/log/caddy/jump-platform.log
+        level INFO
+    }
+
+    # 에러 페이지
+    handle_errors {
+        @5xx expression {http.error.status_code} >= 500
+        respond @5xx "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요." 500
+    }
+}
+
+# HTTP to HTTPS 리다이렉트
+http://jump.yourdomain.com {
+    redir https://jump.yourdomain.com{uri} permanent
+}
+
+# 선택사항: www 서브도메인 리다이렉트
+www.jump.yourdomain.com {
+    redir https://jump.yourdomain.com{uri} permanent
+}
